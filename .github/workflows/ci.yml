@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: [ "3.3", "3.4" ]
+        rails: [ "~> 8.0.0", "~> 8.1.0" ]
+    env:
+      CI: "1"
+      RAILS_VERSION: ${{ matrix.rails }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+      - name: Install gems for Rails ${{ matrix.rails }}
+        run: |
+          bundle add rails --version "$RAILS_VERSION" --skip-install
+          bundle install
+      - name: Run tests
+        run: bundle exec rake test

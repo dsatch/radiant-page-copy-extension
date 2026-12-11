@@ -1,0 +1,16 @@
+about_body:
+  page: about
+  name: body
+  filter_id: Textile
+  content: "<r:children:each><r:link /></r:children:each>"
+
+about_extended:
+  page: about
+  name: extended
+  filter_id:
+  content: Unfiltered extra text
+
+team_body:
+  page: team
+  name: body
+  content: Our team

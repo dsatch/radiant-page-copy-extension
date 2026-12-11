@@ -1,0 +1,2 @@
+class ArchivePage < Page
+end
