@@ -118,12 +118,14 @@ module RadiantPageCopy
         page.updated_by_id = @user.id if page.has_attribute?(:updated_by_id)
       end
 
-      # Build copies of parts or fields on the new page. Attributes are assigned
-      # after the record is built, so after_initialize defaults (such as a
-      # part's default filter) don't replace the original's values.
+      # Build copies of parts or fields on the new page. A part's kind, if it
+      # has one, is settled as it's built. The attributes are assigned again
+      # after, so after_initialize defaults (such as a part's default filter)
+      # don't replace the original's values.
       def copy_records(originals, association)
         originals.each do |record|
-          association.build.assign_attributes(record.attributes.except(*RECORD_ATTRIBUTES_NOT_COPIED))
+          attributes = record.attributes.except(*RECORD_ATTRIBUTES_NOT_COPIED)
+          association.build(attributes).assign_attributes(attributes)
         end
       end
   end
