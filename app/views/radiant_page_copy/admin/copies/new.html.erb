@@ -9,10 +9,10 @@
     <fieldset>
       <legend><%= t("radiant_page_copy.what") %></legend>
       <% RadiantPageCopy::Copier::SCOPES.each_key do |scope| %>
-        <p>
+        <label style="display: block; margin: 0.4em 0;">
           <%= form.radio_button :scope, scope, checked: @scope == scope.to_s %>
-          <%= form.label :"scope_#{scope}", t("radiant_page_copy.scopes.#{scope}") %>
-        </p>
+          <%= t("radiant_page_copy.scopes.#{scope}") %>
+        </label>
       <% end %>
     </fieldset>
   <% end %>

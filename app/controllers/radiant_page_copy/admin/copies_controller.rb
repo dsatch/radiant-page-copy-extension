@@ -43,6 +43,8 @@ module RadiantPageCopy
         children = ::Page.where.not(parent_id: nil).order(:position, :id).group_by(&:parent_id)
         list = []
         add = lambda do |page, depth|
+          next if page.try(:sheet?) # the sheets extension's, which the page tree leaves out too
+
           list << [page, depth]
           children.fetch(page.id, []).each { add.(_1, depth + 1) }
         end
