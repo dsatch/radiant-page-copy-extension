@@ -1,9 +1,5 @@
 module RadiantPageCopy
-  # Include in Radiant's Page model:
-  #
-  #   Page.include RadiantPageCopy::Copyable
-  #
-  # then copy a page to a new parent:
+  # In ::Page, to copy a page to a new parent:
   #
   #   page.copy_to(parent)                          # the page only
   #   page.copy_to(parent, scope: :children)        # the page and its immediate children

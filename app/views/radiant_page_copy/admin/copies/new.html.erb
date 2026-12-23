@@ -1,0 +1,34 @@
+<% @page_title = t("radiant_page_copy.copy_page") + " - " + default_page_title %>
+
+<h1><%= t("radiant_page_copy.copy_page") %></h1>
+
+<p><%= t("radiant_page_copy.instructions", title: @page.title) %></p>
+
+<%= form_with url: copy_admin_page_path(@page), id: "copy_page" do |form| %>
+  <% if @page.children.any? %>
+    <fieldset>
+      <legend><%= t("radiant_page_copy.what") %></legend>
+      <% RadiantPageCopy::Copier::SCOPES.each_key do |scope| %>
+        <p>
+          <%= form.radio_button :scope, scope, checked: @scope == scope.to_s %>
+          <%= form.label :"scope_#{scope}", t("radiant_page_copy.scopes.#{scope}") %>
+        </p>
+      <% end %>
+    </fieldset>
+  <% end %>
+  <p>
+    <%= form.label :parent_id, t("radiant_page_copy.parent") %>
+    <%= form.select :parent_id,
+          options_for_select(destinations.map { |page, depth| ["\u00a0\u00a0" * depth + page.title, page.id] }, @parent_id) %>
+  </p>
+  <p>
+    <%= form.label :status_id, t("radiant_page_copy.status") %>
+    <%= form.select :status_id,
+          options_for_select([[t("radiant_page_copy.same_status"), ""]] + Status.selectable.map { [t(_1.name.downcase), _1.id] }, @status_id) %>
+  </p>
+  <div class="buttons">
+    <%= form.submit t("radiant_page_copy.copy"), class: "button", name: nil %>
+    <%= t("or") %>
+    <%= link_to t("cancel"), admin_pages_url %>
+  </div>
+<% end %>

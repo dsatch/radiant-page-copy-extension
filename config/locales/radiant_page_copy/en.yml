@@ -1,0 +1,21 @@
+en:
+  radiant_page_copy:
+    column: "Copy or move"
+    copy: "Copy"
+    move: "Move"
+    copy_page: "Copy page"
+    instructions: "Choose the page to put the copy of “%{title}” under. It goes last among that page's children."
+    what: "What to copy"
+    scopes:
+      page: "This page only"
+      children: "This page and its children"
+      tree: "This page and everything under it"
+    parent: "Copy to"
+    status: "Status of the copy"
+    same_status: "Use the same status"
+    copied:
+      page: "A copy of “%{page}” was created under “%{parent}”, called “%{copy}”."
+      children: "Copies of “%{page}” and its children were created under “%{parent}”. The top one is called “%{copy}”."
+      tree: "Copies of “%{page}” and everything under it were created under “%{parent}”. The top one is called “%{copy}”."
+    no_parent: "Choose a page to put the copy under."
+    failed: "Nothing was copied: %{errors}."

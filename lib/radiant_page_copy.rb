@@ -7,11 +7,11 @@ require "radiant_page_copy/engine"
 module RadiantPageCopy
   # Blocks called after each page is copied, with the original page and its
   # copy. Other extensions use this to copy records of their own that hang off
-  # a page, such as attachments or page relations. Columns other extensions add
-  # to the pages table are copied automatically and need no callback.
+  # a page. Columns other extensions add to the pages table are copied anyway,
+  # and so are the records in PageRecords.
   #
   #   RadiantPageCopy.after_copy do |original, copy|
-  #     original.attachments.each { |a| copy.attachments.create!(a.attributes.except("id", "page_id")) }
+  #     original.notes.each { |note| copy.notes.create!(text: note.text) }
   #   end
   mattr_accessor :after_copy_callbacks, default: []
 

@@ -3,27 +3,24 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [ master ]
+    branches: [ rails8 ]
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        ruby: [ "3.3", "3.4" ]
-        rails: [ "~> 8.0.0", "~> 8.1.0" ]
-    env:
-      CI: "1"
-      RAILS_VERSION: ${{ matrix.rails }}
+        ruby: [ "3.3", "3.4", "4.0" ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
-      - name: Install gems for Rails ${{ matrix.rails }}
-        run: |
-          bundle add rails --version "$RAILS_VERSION" --skip-install
-          bundle install
+          bundler-cache: true
       - name: Run tests
-        run: bundle exec rake test
+        run: bundle exec rake

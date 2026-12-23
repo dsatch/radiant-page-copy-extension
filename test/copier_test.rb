@@ -1,6 +1,38 @@
 require "test_helper"
 
 class CopierTest < ActiveSupport::TestCase
+  # home
+  # ├── about            (parts, fields, published)
+  # │   ├── team
+  # │   │   └── alice
+  # │   └── history      (after team, though its title sorts first)
+  # ├── news             (ArchivePage)
+  # │   └── old-post
+  # └── products         (draft)
+  class ::ArchivePage < Page
+  end
+
+  setup do
+    travel_to Time.zone.local(2026, 6, 15, 12)
+    home = page("Home", published_at: Time.zone.local(2020, 1, 1))
+    about = page("About", parent: home, published_at: Time.zone.local(2020, 2, 1))
+    about.update!(breadcrumb: "About us", layout_id: 3)
+    about.parts.create!(name: "body", filter_id: "Textile", content: "<r:children:each><r:link /></r:children:each>")
+    about.parts.create!(name: "extended", content: "Unfiltered extra text").update_columns(filter_id: nil)
+    about.fields.create!(name: "Keywords", content: "trees")
+    about.fields.create!(name: "Description", content: "All about us")
+    team = page("Team", parent: about, body: "Our team")
+    alice = page("Alice", parent: team)
+    history = page("History", parent: about)
+    news = page("News", parent: home, class_name: "ArchivePage")
+    @pages = { home:, about:, team:, alice:, history:, news:, old_post: page("Old post", parent: news),
+               products: page("Products", parent: home, status: 1) }.transform_values { Page.find(_1.id) }
+    @editor = User.create!(name: "Editor", login: "editor", password: "Rimu-2026", password_confirmation: "Rimu-2026")
+  end
+
+  teardown { RadiantPageCopy.after_copy_callbacks.clear }
+
+  def pages(name) = @pages.fetch(name)
   test "copies only the page by default, with its attributes, parts and fields" do
     copy = pages(:about).copy_to(pages(:news))
 
@@ -42,13 +74,13 @@ class CopierTest < ActiveSupport::TestCase
   test "pages inside a copied branch keep their original order" do
     copy = pages(:about).copy_to(pages(:news), scope: :children)
 
-    assert_equal [ [ "team", 0 ], [ "history", 1 ] ], copy.children.sort_by(&:position).map { [ _1.slug, _1.position ] }
+    assert_equal [ [ "team", 1 ], [ "history", 2 ] ], copy.children.sort_by(&:position).map { [ _1.slug, _1.position ] }
   end
 
   test "the copied page goes last among its new siblings" do
     copy = pages(:about).copy_to(pages(:home))
 
-    assert_equal 3, copy.position
+    assert_equal 4, copy.reload.position
   end
 
   test "keeps the slug when it is free under the new parent" do
@@ -73,7 +105,7 @@ class CopierTest < ActiveSupport::TestCase
   end
 
   test "numbered names stay within Radiant's length limits" do
-    long = pages(:home).children.create!(title: "T" * 255, slug: "s" * 100, breadcrumb: "b" * 160, status_id: Status::DRAFT)
+    long = pages(:home).children.create!(title: "T" * 255, slug: "s" * 100, breadcrumb: "b" * 160, status_id: 1)
 
     copy = long.copy_to(pages(:home))
 
@@ -106,15 +138,15 @@ class CopierTest < ActiveSupport::TestCase
   end
 
   test "a status override applies to every copied page" do
-    copy = pages(:about).copy_to(pages(:news), scope: :tree, status_id: Status::DRAFT)
+    copy = pages(:about).copy_to(pages(:news), scope: :tree, status_id: 1)
 
     statuses = [ copy, *copy.children, *copy.children.flat_map(&:children) ].map(&:status_id).uniq
-    assert_equal [ Status::DRAFT ], statuses
+    assert_equal [ 1 ], statuses
   end
 
   test "draft and reviewed copies lose the original's publish date" do
-    draft    = pages(:about).copy_to(pages(:news), status_id: Status::DRAFT)
-    reviewed = pages(:team).copy_to(pages(:news), status_id: Status::REVIEWED)
+    draft    = pages(:about).copy_to(pages(:news), status_id: 1)
+    reviewed = pages(:team).copy_to(pages(:news), status_id: 50)
 
     assert_nil draft.published_at
     assert_nil reviewed.published_at
@@ -122,22 +154,22 @@ class CopierTest < ActiveSupport::TestCase
 
   test "published and hidden copies keep the original's publish date" do
     published = pages(:about).copy_to(pages(:news))
-    hidden    = pages(:team).copy_to(pages(:news), status_id: Status::HIDDEN)
+    hidden    = pages(:team).copy_to(pages(:news), status_id: 101)
 
-    assert_equal [ Status::PUBLISHED, pages(:about).published_at ], [ published.status_id, published.published_at ]
+    assert_equal [ 100, pages(:about).published_at ], [ published.status_id, published.published_at ]
     assert_equal pages(:team).published_at, hidden.published_at
   end
 
   test "status ids given as strings, as from a form, are accepted" do
     copy = pages(:about).copy_to(pages(:news), status_id: "1")
 
-    assert_equal Status::DRAFT, copy.status_id
+    assert_equal 1, copy.status_id
   end
 
   test "stamps copies with the user who made them" do
-    copy = pages(:about).copy_to(pages(:news), scope: :children, user: users(:editor))
+    copy = pages(:about).copy_to(pages(:news), scope: :children, user: @editor)
 
-    assert_equal [ users(:editor).id ], [ copy, *copy.children ].flat_map { [ _1.created_by_id, _1.updated_by_id ] }.uniq
+    assert_equal [ @editor.id ], [ copy, *copy.children ].flat_map { [ _1.created_by_id, _1.updated_by_id ] }.uniq
   end
 
   test "copies get fresh ids, timestamps and lock versions" do
@@ -153,21 +185,37 @@ class CopierTest < ActiveSupport::TestCase
   test "leaves the original pages unchanged" do
     before = pages(:about).reload.attributes
 
-    pages(:about).copy_to(pages(:home), scope: :tree, status_id: Status::DRAFT)
+    pages(:about).copy_to(pages(:home), scope: :tree, status_id: 1)
 
     assert_equal before, pages(:about).reload.attributes
     assert_equal 2, pages(:about).children.count
   end
 
   test "after_copy callbacks run for every copied page" do
-    RadiantPageCopy.after_copy do |original, copy|
-      original.attachments.each { copy.attachments.create!(name: _1.name) }
-    end
+    seen = []
+    RadiantPageCopy.after_copy { |original, copy| seen << [ original.slug, copy.slug, copy.persisted? ] }
+
+    pages(:about).copy_to(pages(:home), scope: :tree)
+
+    assert_equal [ [ "about", "about-copy-1", true ], [ "team", "team", true ], [ "alice", "alice", true ], [ "history", "history", true ] ], seen
+  end
+
+  test "a copy is for the same reader groups, with the same assets and related pages" do
+    group = RadiantReader::Group.create!(name: "Members")
+    pages(:team).groups << group
+    asset = RadiantClipped::Asset.new(title: "Leaf")
+    asset.save!(validate: false)
+    RadiantClipped::PageAttachment.create!(page: pages(:about), asset:, position: 3)
+    pages(:about).related_pages << pages(:products)
 
     copy = pages(:about).copy_to(pages(:news), scope: :tree)
 
-    assert_equal %w[photo.jpg], copy.attachments.map(&:name)
-    assert_equal 2, PageAttachment.count
+    assert_equal [ group ], copy.children.find_by(slug: "team").groups
+    assert_empty copy.groups
+    assert_equal [ [ asset.id, 3 ] ], copy.page_attachments.map { [ _1.asset_id, _1.position ] }
+    assert_equal [ pages(:products) ], copy.related_pages.reload
+    assert_equal [ pages(:about), copy ].map(&:id).sort, pages(:products).related_pages.reload.map(&:id).sort
+    assert_equal [ 1, 1 ], [ pages(:about).page_attachments.reload.size, pages(:team).groups.reload.size ]
   end
 
   test "nothing is saved if any copy fails" do

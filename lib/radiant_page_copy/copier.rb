@@ -1,10 +1,14 @@
+require "radiant_page_copy/page_records"
+
 module RadiantPageCopy
   # Copies a page, a page and its immediate children, or a whole branch to a
   # new parent, along with each page's parts and fields.
   #
   # The pages to copy are read before anything is written, so copying a branch
   # into one of its own descendants copies the original branch exactly once.
-  # All copies are saved in one transaction.
+  # All copies are saved in one transaction. Radiant puts each new page last
+  # under its parent, so a copied branch goes last there and the pages inside
+  # it keep their order.
   class Copier
     SCOPES = { page: 0, children: 1, tree: Float::INFINITY }.freeze
 
@@ -54,12 +58,10 @@ module RadiantPageCopy
       end
 
       def ordered_children(page)
-        children = page.children.to_a
-        children = children.sort_by { |child| [ child.position.to_i, child.id ] } if page.has_attribute?(:position)
-        children
+        page.children.sort_by { |child| [ child.position.to_i, child.id ] }
       end
 
-      def copy(plan, parent, top: false, index: nil)
+      def copy(plan, parent, top: false)
         original, children = plan
 
         page = original.class.new
@@ -67,16 +69,16 @@ module RadiantPageCopy
         page.parent_id = parent.id
         rename_to_fit(page, original, parent) if top
         apply_status(page)
-        apply_position(page, parent, index)
         apply_user(page)
         copy_records(original.parts, page.parts)
         copy_records(original.fields, page.fields)
         page.save!
 
+        PageRecords.copy(original, page)
         RadiantPageCopy.after_copy_callbacks.each { |callback| callback.call(original, page) }
         @copies << page
 
-        children.each_with_index { |child, i| copy(child, page, index: i) }
+        children.each { |child| copy(child, page) }
         page
       end
 
@@ -103,19 +105,10 @@ module RadiantPageCopy
         page.published_at = nil if page.status_id.to_i < SCHEDULED_STATUS_ID
       end
 
-      # A copied branch goes last among the new parent's children; pages inside
-      # it keep their original order.
-      def apply_position(page, parent, index)
-        return unless page.has_attribute?(:position)
-
-        page.position = index || (page.class.base_class.where(parent_id: parent.id).maximum(:position).to_i + 1)
-      end
-
       def apply_user(page)
         return unless @user
 
-        page.created_by_id = @user.id if page.has_attribute?(:created_by_id)
-        page.updated_by_id = @user.id if page.has_attribute?(:updated_by_id)
+        page.created_by_id = page.updated_by_id = @user.id
       end
 
       # Build copies of parts or fields on the new page. A part's kind, if it
